@@ -918,6 +918,7 @@ def X86InstrInfo : InstrInfo;
 // X86 Scheduler Models
 //===----------------------------------------------------------------------===//
 
+include "X86SchedPentium.td"
 include "X86ScheduleAtom.td"
 include "X86SchedSandyBridge.td"
 include "X86SchedHaswell.td"
@@ -1897,10 +1898,11 @@ def : Proc<"i386",            [FeatureX87],
                               [TuningSlowUAMem16, TuningInsertVZEROUPPER]>;
 def : Proc<"i486",            [FeatureX87],
                               [TuningSlowUAMem16, TuningInsertVZEROUPPER]>;
-def : Proc<"i586",            [FeatureX87, FeatureCX8],
-                              [TuningSlowUAMem16, TuningInsertVZEROUPPER]>;
-def : Proc<"pentium",         [FeatureX87, FeatureCX8],
-                              [TuningSlowUAMem16, TuningInsertVZEROUPPER]>;
+foreach P = ["i586", "pentium"] in {
+  def : ProcModel<P, PentiumModel,
+                  [FeatureX87, FeatureCX8],
+                  [TuningSlowUAMem16, TuningInsertVZEROUPPER]>;
+}
 foreach P = ["pentium-mmx", "pentium_mmx"] in {
   def : Proc<P, [FeatureX87, FeatureCX8, FeatureMMX],
                 [TuningSlowUAMem16, TuningInsertVZEROUPPER]>;
