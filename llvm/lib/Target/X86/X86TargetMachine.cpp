@@ -45,6 +45,7 @@
 #include "llvm/Support/CodeGen.h"
 #include "llvm/Support/CommandLine.h"
 #include "llvm/Support/ErrorHandling.h"
+#include "llvm/Target/CGPassBuilderOption.h"
 #include "llvm/Target/TargetLoweringObjectFile.h"
 #include "llvm/Target/TargetOptions.h"
 #include "llvm/TargetParser/Triple.h"
@@ -334,8 +335,8 @@ X86TargetMachine::createMachineScheduler(MachineSchedContext *C) const {
   DAG->addMutation(createX86MacroFusionDAGMutation());
 
   const auto &ST = C->MF->getSubtarget<X86Subtarget>();
-  if (ST.getCPU() == "i586" || ST.getCPU() == "pentium")
-    DAG->addMutation(std::make_unique<X86PentiumScheduleMutation>());
+  if (ST.isPentiumTuning())
+    DAG->addMutation(createX86PentiumScheduleMutation());
 
   return DAG;
 }
@@ -346,8 +347,8 @@ X86TargetMachine::createPostMachineScheduler(MachineSchedContext *C) const {
   DAG->addMutation(createX86MacroFusionDAGMutation());
 
   const auto &ST = C->MF->getSubtarget<X86Subtarget>();
-  if (ST.getCPU() == "i586" || ST.getCPU() == "pentium")
-    DAG->addMutation(std::make_unique<X86PentiumScheduleMutation>());
+  if (ST.isPentiumTuning())
+    DAG->addMutation(createX86PentiumScheduleMutation());
 
   return DAG;
 }
@@ -563,6 +564,9 @@ void X86PassConfig::addPostRegAlloc() {
 void X86PassConfig::addPreSched2() {
   addPass(createX86ExpandPseudoLegacyPass());
   addPass(createKCFIPass());
+  if (getOptLevel() != CodeGenOptLevel::None &&
+      !getCGPassBuilderOption().MISchedPostRA)
+    addPass(&PostMachineSchedulerID);
 }
 
 void X86PassConfig::addPreEmitPass() {

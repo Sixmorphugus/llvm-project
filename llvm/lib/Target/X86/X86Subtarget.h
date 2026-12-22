@@ -435,6 +435,15 @@ public:
   /// Enable the MachineScheduler pass for all X86 subtargets.
   bool enableMachineScheduler() const override { return true; }
 
+  /// Returns true when tuning for the in-order P5 Pentium (i586/pentium).
+  bool isPentiumTuning() const {
+    StringRef Tune = getTuneCPU();
+    return Tune == "i586" || Tune == "pentium";
+  }
+
+  bool enablePostRAScheduler() const override;
+  bool enablePostRAMachineScheduler() const override;
+
   bool enableEarlyIfConversion() const override;
 
   void getPostRAMutations(std::vector<std::unique_ptr<ScheduleDAGMutation>>

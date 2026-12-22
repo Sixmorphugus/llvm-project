@@ -17,6 +17,7 @@
 #include "MCTargetDesc/X86BaseInfo.h"
 #include "X86.h"
 #include "X86MacroFusion.h"
+#include "X86PentiumScheduleMutation.h"
 #include "X86TargetMachine.h"
 #include "llvm/CodeGen/GlobalISel/CallLowering.h"
 #include "llvm/CodeGen/GlobalISel/InstructionSelect.h"
@@ -32,6 +33,7 @@
 #include "llvm/Support/CommandLine.h"
 #include "llvm/Support/Debug.h"
 #include "llvm/Support/ErrorHandling.h"
+#include "llvm/Target/CGPassBuilderOption.h"
 #include "llvm/Target/TargetMachine.h"
 #include "llvm/TargetParser/Triple.h"
 
@@ -367,6 +369,21 @@ const RegisterBankInfo *X86Subtarget::getRegBankInfo() const {
   return RegBankInfo.get();
 }
 
+bool X86Subtarget::enablePostRAScheduler() const {
+  if (isPentiumTuning())
+    return false;
+  return TargetSubtargetInfo::enablePostRAScheduler();
+}
+
+bool X86Subtarget::enablePostRAMachineScheduler() const {
+  if (isPentiumTuning())
+    return enableMachineScheduler() &&
+           TargetSubtargetInfo::enablePostRAScheduler();
+  if (getCGPassBuilderOption().MISchedPostRA)
+    return TargetSubtargetInfo::enablePostRAMachineScheduler();
+  return false;
+}
+
 bool X86Subtarget::enableEarlyIfConversion() const {
   return canUseCMOV() && X86EarlyIfConv;
 }
@@ -374,6 +391,8 @@ bool X86Subtarget::enableEarlyIfConversion() const {
 void X86Subtarget::getPostRAMutations(
     std::vector<std::unique_ptr<ScheduleDAGMutation>> &Mutations) const {
   Mutations.push_back(createX86MacroFusionDAGMutation());
+  if (isPentiumTuning())
+    Mutations.push_back(createX86PentiumScheduleMutation());
 }
 
 bool X86Subtarget::isPositionIndependent() const {

@@ -1,0 +1,156 @@
+# RUN: llc -mtriple=i386 -mcpu=pentium -start-before=postmisched -stop-after=post-RA-sched -verify-machineinstrs -o - %s | FileCheck %s
+# RUN: llc -mtriple=i386 -mcpu=i586 -start-before=postmisched -stop-after=post-RA-sched -verify-machineinstrs -o - %s | FileCheck %s
+
+# Verify that the P5 Pentium scheduling model and AGI mutation:
+# 1. Separate address-register producers from memory/LEA consumers by an extra
+#    cycle (modeling the 1-cycle P5 AGI stall) for base, index, and partial
+#    registers.
+# 2. Interleave U-pipe-only instructions (SHL) with UV-pairable instructions
+#    (LEA) so each cycle forms a valid U+V pair.
+# 3. Respect tune-cpu="pentium" even when target-cpu="i386", and do not run
+#    PostMachineScheduler when tune-cpu="generic".
+
+--- |
+  define void @test_base_agi() #0 { unreachable }
+  define void @test_lea_agi() #0 { unreachable }
+  define void @test_index_agi() #0 { unreachable }
+  define void @test_partial_reg_agi() #0 { unreachable }
+  define void @test_uv_pairing() #0 { unreachable }
+  define void @test_mtune_pentium() #1 { unreachable }
+  define void @test_mtune_generic() #2 { unreachable }
+
+  attributes #0 = { "target-cpu"="pentium" }
+  attributes #1 = { "target-cpu"="i386" "tune-cpu"="pentium" }
+  attributes #2 = { "target-cpu"="pentium" "tune-cpu"="generic" }
+...
+---
+name: test_base_agi
+tracksRegLiveness: true
+body: |
+  bb.0:
+    liveins: $eax, $ecx
+    ; CHECK-LABEL: name: test_base_agi
+    ; CHECK: $eax = ADD32ri killed $eax, 4
+    ; CHECK-NEXT: $ecx = ADD32ri killed $ecx, 1
+    ; CHECK-NEXT: $edx = MOV32rr $eax
+    ; CHECK-NEXT: $ebx = MOV32rm killed $eax, 1, $noreg, 0, $noreg
+    ; CHECK-NEXT: $ebx = ADD32ri killed $ebx, 1
+    $eax = ADD32ri $eax, 4, implicit-def dead $eflags
+    $ebx = MOV32rm $eax, 1, $noreg, 0, $noreg
+    $ebx = ADD32ri $ebx, 1, implicit-def dead $eflags
+    $edx = MOV32rr $eax
+    $ecx = ADD32ri $ecx, 1, implicit-def dead $eflags
+    RET 0, $ebx, $ecx, $edx
+...
+---
+name: test_lea_agi
+tracksRegLiveness: true
+body: |
+  bb.0:
+    liveins: $eax, $ecx
+    ; CHECK-LABEL: name: test_lea_agi
+    ; CHECK: $eax = ADD32ri killed $eax, 4
+    ; CHECK-NEXT: $ecx = ADD32ri killed $ecx, 1
+    ; CHECK-NEXT: $edx = MOV32rr $eax
+    ; CHECK-NEXT: $ebx = LEA32r killed $eax, 1, $noreg, 8, $noreg
+    ; CHECK-NEXT: $ebx = ADD32ri killed $ebx, 1
+    $eax = ADD32ri $eax, 4, implicit-def dead $eflags
+    $ebx = LEA32r $eax, 1, $noreg, 8, $noreg
+    $ebx = ADD32ri $ebx, 1, implicit-def dead $eflags
+    $edx = MOV32rr $eax
+    $ecx = ADD32ri $ecx, 1, implicit-def dead $eflags
+    RET 0, $ebx, $ecx, $edx
+...
+---
+name: test_index_agi
+tracksRegLiveness: true
+body: |
+  bb.0:
+    liveins: $eax, $ecx, $esi
+    ; CHECK-LABEL: name: test_index_agi
+    ; CHECK: $ecx = ADD32ri killed $ecx, 1
+    ; CHECK-NEXT: $esi = ADD32ri killed $esi, 1
+    ; CHECK-NEXT: $edx = MOV32rr $ecx
+    ; CHECK-NEXT: $ebx = MOV32rm killed $eax, 4, killed $ecx, 0, $noreg
+    ; CHECK-NEXT: $ebx = ADD32ri killed $ebx, 1
+    $ecx = ADD32ri $ecx, 1, implicit-def dead $eflags
+    $ebx = MOV32rm $eax, 4, $ecx, 0, $noreg
+    $ebx = ADD32ri $ebx, 1, implicit-def dead $eflags
+    $edx = MOV32rr $ecx
+    $esi = ADD32ri $esi, 1, implicit-def dead $eflags
+    RET 0, $ebx, $edx, $esi
+...
+---
+name: test_partial_reg_agi
+tracksRegLiveness: true
+body: |
+  bb.0:
+    liveins: $eax, $ecx
+    ; CHECK-LABEL: name: test_partial_reg_agi
+    ; CHECK: $al = ADD8ri killed $al, 4
+    ; CHECK-NEXT: $ecx = ADD32ri killed $ecx, 1
+    ; CHECK-NEXT: $edx = MOV32rr $eax
+    ; CHECK-NEXT: $ebx = MOV32rm killed $eax, 1, $noreg, 0, $noreg
+    ; CHECK-NEXT: $ebx = ADD32ri killed $ebx, 1
+    $al = ADD8ri $al, 4, implicit-def dead $eflags, implicit-def $eax
+    $ebx = MOV32rm $eax, 1, $noreg, 0, $noreg
+    $ebx = ADD32ri $ebx, 1, implicit-def dead $eflags
+    $edx = MOV32rr $eax
+    $ecx = ADD32ri $ecx, 1, implicit-def dead $eflags
+    RET 0, $ebx, $ecx, $edx
+...
+---
+name: test_uv_pairing
+tracksRegLiveness: true
+body: |
+  bb.0:
+    liveins: $eax, $ebx, $ecx, $edx
+    ; CHECK-LABEL: name: test_uv_pairing
+    ; CHECK: $eax = SHL32ri killed $eax, 2
+    ; CHECK-NEXT: $ecx = LEA32r killed $ecx, 1, $noreg, 1, $noreg
+    ; CHECK-NEXT: $ebx = SHL32ri killed $ebx, 2
+    ; CHECK-NEXT: $edx = LEA32r killed $edx, 1, $noreg, 1, $noreg
+    $eax = SHL32ri $eax, 2, implicit-def dead $eflags
+    $ebx = SHL32ri $ebx, 2, implicit-def dead $eflags
+    $ecx = LEA32r $ecx, 1, $noreg, 1, $noreg
+    $edx = LEA32r $edx, 1, $noreg, 1, $noreg
+    RET 0, $eax, $ebx, $ecx, $edx
+...
+---
+name: test_mtune_pentium
+tracksRegLiveness: true
+body: |
+  bb.0:
+    liveins: $eax, $ecx
+    ; CHECK-LABEL: name: test_mtune_pentium
+    ; CHECK: $eax = ADD32ri killed $eax, 4
+    ; CHECK-NEXT: $ecx = ADD32ri killed $ecx, 1
+    ; CHECK-NEXT: $edx = MOV32rr $eax
+    ; CHECK-NEXT: $ebx = MOV32rm killed $eax, 1, $noreg, 0, $noreg
+    ; CHECK-NEXT: $ebx = ADD32ri killed $ebx, 1
+    $eax = ADD32ri $eax, 4, implicit-def dead $eflags
+    $ebx = MOV32rm $eax, 1, $noreg, 0, $noreg
+    $ebx = ADD32ri $ebx, 1, implicit-def dead $eflags
+    $edx = MOV32rr $eax
+    $ecx = ADD32ri $ecx, 1, implicit-def dead $eflags
+    RET 0, $ebx, $ecx, $edx
+...
+---
+name: test_mtune_generic
+tracksRegLiveness: true
+body: |
+  bb.0:
+    liveins: $eax, $ecx
+    ; CHECK-LABEL: name: test_mtune_generic
+    ; CHECK: $eax = ADD32ri $eax, 4
+    ; CHECK-NEXT: $ebx = MOV32rm $eax, 1, $noreg, 0, $noreg
+    ; CHECK-NEXT: $ebx = ADD32ri $ebx, 1
+    ; CHECK-NEXT: $edx = MOV32rr $eax
+    ; CHECK-NEXT: $ecx = ADD32ri $ecx, 1
+    $eax = ADD32ri $eax, 4, implicit-def dead $eflags
+    $ebx = MOV32rm $eax, 1, $noreg, 0, $noreg
+    $ebx = ADD32ri $ebx, 1, implicit-def dead $eflags
+    $edx = MOV32rr $eax
+    $ecx = ADD32ri $ecx, 1, implicit-def dead $eflags
+    RET 0, $ebx, $ecx, $edx
+...
