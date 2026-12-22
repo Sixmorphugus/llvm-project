@@ -91,6 +91,7 @@ set(sources
   X86WinEHState.cpp
   X86WinEHUnwindV2.cpp
   X86WinEHUnwindV3.cpp
+  X86PentiumScheduleMutation.cpp
   GISel/X86CallLowering.cpp
   GISel/X86InstructionSelector.cpp
   GISel/X86LegalizerInfo.cpp

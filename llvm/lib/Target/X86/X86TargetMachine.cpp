@@ -16,6 +16,7 @@
 #include "X86.h"
 #include "X86MachineFunctionInfo.h"
 #include "X86MacroFusion.h"
+#include "X86PentiumScheduleMutation.h"
 #include "X86Subtarget.h"
 #include "X86TargetObjectFile.h"
 #include "X86TargetTransformInfo.h"
@@ -331,6 +332,11 @@ ScheduleDAGInstrs *
 X86TargetMachine::createMachineScheduler(MachineSchedContext *C) const {
   ScheduleDAGMILive *DAG = createSchedLive(C);
   DAG->addMutation(createX86MacroFusionDAGMutation());
+
+  const auto &ST = C->MF->getSubtarget<X86Subtarget>();
+  if (ST.getCPU() == "i586" || ST.getCPU() == "pentium")
+    DAG->addMutation(std::make_unique<X86PentiumScheduleMutation>());
+
   return DAG;
 }
 
@@ -338,6 +344,11 @@ ScheduleDAGInstrs *
 X86TargetMachine::createPostMachineScheduler(MachineSchedContext *C) const {
   ScheduleDAGMI *DAG = createSchedPostRA(C);
   DAG->addMutation(createX86MacroFusionDAGMutation());
+
+  const auto &ST = C->MF->getSubtarget<X86Subtarget>();
+  if (ST.getCPU() == "i586" || ST.getCPU() == "pentium")
+    DAG->addMutation(std::make_unique<X86PentiumScheduleMutation>());
+
   return DAG;
 }
 

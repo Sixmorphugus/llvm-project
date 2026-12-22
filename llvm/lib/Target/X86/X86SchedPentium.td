@@ -4,6 +4,7 @@ def PentiumModel : SchedMachineModel {
   let LoadLatency = 1;
   let HighLatency = 10;
   let CompleteModel = 0;     // Unlisted instructions fall back
+  let PostRAScheduler = 1;   // enable post-run AGI pass
 }
 
 let SchedModel = PentiumModel in {
